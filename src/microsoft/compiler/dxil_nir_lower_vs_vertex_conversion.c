@@ -106,14 +106,14 @@ lower_vs_vertex_conversion_impl(nir_builder *b, nir_instr *instr, void *options)
    enum pipe_format fmt = get_input_target_format(var, options);
 
    if (!util_format_has_alpha(fmt)) {
-      /* these formats need the alpha channel replaced with 1: */
-      assert(fmt == PIPE_FORMAT_R8G8B8_SINT ||
-             fmt == PIPE_FORMAT_R8G8B8_UINT ||
-             fmt == PIPE_FORMAT_R16G16B16_SINT ||
-             fmt == PIPE_FORMAT_R16G16B16_UINT);
-      if (intr->def.num_components == 3)
-         return NULL;
-      return nir_vector_insert_imm(b, &intr->def, nir_imm_int(b, 1), 3);
+      const struct util_format_description *desc = util_format_description(fmt);
+      nir_def *value = &intr->def;
+      if (util_format_is_scaled(fmt))
+         value = desc->channel[0].type == UTIL_FORMAT_TYPE_SIGNED ? nir_i2f32(b, value) : nir_u2f32(b, value);
+      if (desc->nr_channels == 3 && intr->def.num_components == 4)
+         value = nir_vector_insert_imm(b, value,
+                                       desc->channel[0].pure_integer ? nir_imm_int(b, 1) : nir_imm_float(b, 1.0f), 3);
+      return value == &intr->def ? NULL : value;
    } else {
       nir_def *src = nir_channel(b, &intr->def, 0);
 
